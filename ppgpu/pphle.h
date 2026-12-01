@@ -109,12 +109,16 @@ struct ThroughDraw {
     bool clear{};                // clear mode
     bool depth_test{}, depth_write{};
     bool texture_is_framebuffer{};
+    bool textured{};             // texture mapping on
     int draws_3d_this_frame{};   // non-through draws so far in this frame
 };
 struct DrawRemap {
     bool apply{};
     float anchor_y{};
     float scale_y{1.0f};
+    // Round the remapped Y to whole pixels: a textured quad whose edge lands on a
+    // half pixel samples the texture's opposite edge there (a thin line).
+    bool snap_y{};
 };
 using ThroughDrawHook = DrawRemap (*)(const ThroughDraw &draw);
 void set_through_draw_hook(ThroughDrawHook hook);

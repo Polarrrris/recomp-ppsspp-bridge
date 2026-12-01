@@ -404,21 +404,29 @@ void through_hook(TransformedVertex *verts, int count, int prim) {
         draw.depth_test = gstate.isDepthTestEnabled();
         draw.depth_write = gstate.isDepthWriteEnabled();
         draw.texture_is_framebuffer = gstate.isTextureMapEnabled() && gstate_c.textureIsFramebuffer;
+        draw.textured = gstate.isTextureMapEnabled();
         draw.draws_3d_this_frame = g_ppgpuNonThroughPrims;
         const pphle::DrawRemap remap = g_through_draw_hook(draw);
-        // PPHLE_HUD_TRACE=1: the 2D draws of one frame in 600 (why a HUD hook does or doesn't apply).
-        static const bool trace = std::getenv("PPHLE_HUD_TRACE") != nullptr;
+        // PPHLE_HUD_TRACE=1: the 2D draws of one frame in 600 (why a HUD hook does or doesn't apply);
+        // PPHLE_HUD_TRACE=<n> (n > 1): one frame in n.
+        static const char *trace_env = std::getenv("PPHLE_HUD_TRACE");
+        static const bool trace = trace_env != nullptr;
+        static const int trace_period = trace && std::atoi(trace_env) > 1 ? std::atoi(trace_env) : 600;
         static int traced_frame = -1;
-        if (trace && g_hud_trace_frame % 600 == 300) traced_frame = g_hud_trace_frame;
+        if (trace && g_hud_trace_frame % trace_period == trace_period / 2) traced_frame = g_hud_trace_frame;
         if (trace && traced_frame == g_hud_trace_frame)
-            std::fprintf(stderr, "[hud] prim %d n %d x %.0f-%.0f y %.0f-%.0f frame %.0fx%.0f fb %06x 3d-target %06x to_frame %d clear %d dt %d dw %d texfb %d 3d %d -> %d\n",
+            std::fprintf(stderr, "[hud] prim %d n %d x %.0f-%.0f y %.0f-%.0f frame %.0fx%.0f fb %06x 3d-target %06x to_frame %d clear %d dt %d dw %d tex %d texfb %d 3d %d -> %d\n",
                          prim, count, draw.min_x, draw.max_x, draw.min_y, draw.max_y, draw.frame_width, draw.frame_height,
                          gstate.getFrameBufRawAddress() & 0x1FFFFFu, g_ppgpuLast3DTarget & 0x1FFFFFu, draw.to_frame, draw.clear,
-                         draw.depth_test, draw.depth_write, draw.texture_is_framebuffer, draw.draws_3d_this_frame, remap.apply);
+                         draw.depth_test, draw.depth_write, draw.textured, draw.texture_is_framebuffer, draw.draws_3d_this_frame,
+                         remap.apply);
         g_through_draws.fetch_add(1, std::memory_order_relaxed);
         if (remap.apply) {
             g_remaps.fetch_add(1, std::memory_order_relaxed);
-            for (int i = 0; i < count; ++i) verts[i].y = remap.anchor_y + (verts[i].y - remap.anchor_y) * remap.scale_y;
+            for (int i = 0; i < count; ++i) {
+                verts[i].y = remap.anchor_y + (verts[i].y - remap.anchor_y) * remap.scale_y;
+                if (remap.snap_y) verts[i].y = std::floor(verts[i].y + 0.5f);
+            }
             g_ppgpuScissorAnchor = remap.anchor_y;
             g_ppgpuScissorScale = remap.scale_y;
             remapped = true;
